@@ -8,6 +8,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
+
+# LibXR
+set(LIBXR_SYSTEM linux)
+set(LIBXR_DRIVER linux)
+
+add_subdirectory(third_party/libxr)
 add_library(detector STATIC
     src/detector/armor_detector.cpp
     src/detector/armor_detector.hpp

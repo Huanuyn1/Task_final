@@ -3,3 +3,4 @@
 **/.cache/
 .exam-runs/
 simulator/
+/compile_commands.json

@@ -8,7 +8,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
+find_package(OpenCV REQUIRED COMPONENTS
+    core
+    imgproc
+    calib3d
+)
 
+find_package(Eigen3 REQUIRED)
 # LibXR
 set(LIBXR_SYSTEM linux)
 set(LIBXR_DRIVER linux)
@@ -26,4 +32,19 @@ target_include_directories(detector PUBLIC
 
 target_link_libraries(detector PUBLIC
     ${OpenCV_LIBS}
+)
+add_library(pnp_solver STATIC
+    src/solver/pnp_solver.cpp
+    src/solver/pnp_solver.hpp
+)
+
+target_include_directories(pnp_solver PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/solver
+    ${OpenCV_INCLUDE_DIRS}
+)
+
+target_link_libraries(pnp_solver PUBLIC
+    opencv_core
+    opencv_calib3d
+    Eigen3::Eigen
 )

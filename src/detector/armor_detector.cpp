@@ -60,16 +60,17 @@ std::vector<std::vector<cv::Point2i>> detectArmorImpl(const cv::Mat& image,Armor
         cv::inRange(hsv,cv::Scalar(90,170,80),cv::Scalar(130,255,255),colormask);//提高饱和度下限，减少蓝灰色窗户干扰
     }
 
-    cv::Mat searchArea;
-    cv::dilate(colormask,searchArea,cv::Mat(),cv::Point(-1,-1),30);//膨胀目标颜色区域，扩大灯条搜索范围
-
-    cv::Mat brightMask;
-    cv::inRange(hsv,cv::Scalar(0,0,220),cv::Scalar(179,180,255),brightMask);//在扩大的范围里查找白色就是过曝的像素
-
-    cv::Mat WhiteNearmask;
-    cv::bitwise_and(searchArea,brightMask,WhiteNearmask);//提取目标颜色区域附近的过曝白色像素
-
-    cv::Mat result=WhiteNearmask.clone();//这里作为结果，效果比较好
+//     cv::Mat searchArea;
+//     cv::dilate(colormask,searchArea,cv::Mat(),cv::Point(-1,-1),30);//膨胀目标颜色区域，扩大灯条搜索范围
+//
+//     cv::Mat brightMask;
+//     cv::inRange(hsv,cv::Scalar(0,0,220),cv::Scalar(179,180,255),brightMask);//在扩大的范围里查找白色就是过曝的像素
+//
+//     cv::Mat WhiteNearmask;
+//     cv::bitwise_and(searchArea,brightMask,WhiteNearmask);//提取目标颜色区域附近的过曝白色像素
+//
+//     cv::Mat result=WhiteNearmask.clone();//这里作为结果，效果比较好
+    cv::Mat result = colormask.clone();
 
     std::vector<std::vector<cv::Point>> contours;
     cv::findContours(

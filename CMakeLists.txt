@@ -7,7 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 find_package(OpenCV REQUIRED COMPONENTS
     core
     imgproc
@@ -20,6 +19,10 @@ set(LIBXR_SYSTEM linux)
 set(LIBXR_DRIVER linux)
 
 add_subdirectory(third_party/libxr)
+
+# TinyMPC
+add_subdirectory(third_party/tinympc EXCLUDE_FROM_ALL)
+
 add_library(detector STATIC
     src/detector/armor_detector.cpp
     src/detector/armor_detector.hpp
@@ -48,3 +51,50 @@ target_link_libraries(pnp_solver PUBLIC
     opencv_calib3d
     Eigen3::Eigen
 )
+
+add_library(robot_pose_estimator STATIC
+    src/tracker/robot_pose_estimator.cpp
+    src/tracker/robot_pose_estimator.hpp
+)
+
+target_include_directories(robot_pose_estimator PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tracker
+)
+
+target_link_libraries(robot_pose_estimator PUBLIC
+    Eigen3::Eigen
+)
+
+# MPC
+add_library(gimbal_mpc STATIC
+    src/controller/gimbal_mpc.cpp
+    src/controller/gimbal_mpc.hpp
+)
+
+target_include_directories(gimbal_mpc PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/controller
+)
+
+target_link_libraries(gimbal_mpc
+    PUBLIC
+        Eigen3::Eigen
+    PRIVATE
+        tinympcstatic
+)
+target_sources(gimbal_mpc PRIVATE
+    src/controller/gimbal_estimator.cpp
+    src/controller/gimbal_estimator.hpp
+    src/controller/gimbal_controller.cpp
+    src/controller/gimbal_controller.hpp
+)
+# 统一 TinyMPC 和 Gimbal MPC 使用的 Eigen 版本
+foreach(t IN ITEMS tinympcstatic gimbal_mpc)
+    set_property(
+        TARGET ${t}
+        PROPERTY NO_SYSTEM_FROM_IMPORTED ON
+    )
+
+    target_include_directories(${t} BEFORE PRIVATE
+        "$<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>"
+    )
+endforeach()

@@ -17,9 +17,9 @@ struct LightBar {
 
 float verticalAngle(const cv::Point2f& top,const cv::Point2f& bottom)
 {
-    //top->bottom作为灯条的方向向量，atan2求它和竖直方向的夹角。
+    // 从上到下，向右倾为正、向左倾为负，配对时保留方向差。
     const cv::Point2f direction=bottom-top;
-    return std::abs(std::atan2(direction.x,direction.y)*180.0f/static_cast<float>(CV_PI));
+    return std::atan2(direction.x,direction.y)*180.0f/static_cast<float>(CV_PI);
 }
 
 void drawLightBar(cv::Mat& image,const LightBar& light)
@@ -70,7 +70,7 @@ std::vector<std::vector<cv::Point2i>> detectArmorImpl(const cv::Mat& image,Armor
 //     cv::bitwise_and(searchArea,brightMask,WhiteNearmask);//提取目标颜色区域附近的过曝白色像素
 //
 //     cv::Mat result=WhiteNearmask.clone();//这里作为结果，效果比较好
-    cv::Mat result = colormask.clone();
+    cv::Mat result = colormask.clone(); // 仿真器环境中没有过曝部分
 
     std::vector<std::vector<cv::Point>> contours;
     cv::findContours(
@@ -124,7 +124,7 @@ std::vector<std::vector<cv::Point2i>> detectArmorImpl(const cv::Mat& image,Armor
             LightBar light{rect,top,bottom,length,verticalAngle(top,bottom)};
             //填充率=轮廓面积/外接矩形面积，灯条接近实心矩形时应接近1。
             float fillRatio=static_cast<float>(contourArea/rect.size.area());
-            if(light.angle>35.0f||length/width<2.0f||fillRatio<0.45f){
+            if(std::abs(light.angle)>35.0f||length/width<2.0f||fillRatio<0.45f){
                 continue;//灯条应细长、接近竖直且轮廓较饱满
             }
             if(verbose){

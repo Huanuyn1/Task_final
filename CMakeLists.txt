@@ -38,6 +38,7 @@ target_link_libraries(detector PUBLIC
 )
 add_library(pnp_solver STATIC
     src/solver/pnp_solver.cpp
+    src/solver/bevy_pose.cpp
     src/solver/pnp_solver.hpp
 )
 
@@ -98,3 +99,31 @@ foreach(t IN ITEMS tinympcstatic gimbal_mpc)
         "$<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>"
     )
 endforeach()
+
+add_library(planner STATIC
+    src/ballistics/trajectory.cpp
+    src/planner/planner.cpp
+)
+target_include_directories(planner PUBLIC src/planner src/ballistics)
+target_link_libraries(planner PUBLIC robot_pose_estimator)
+
+# Main executable
+add_executable(autoaim
+    src/main.cpp
+)
+
+target_link_libraries(autoaim PRIVATE
+    xr
+    detector
+    pnp_solver
+    robot_pose_estimator
+    gimbal_mpc
+    planner
+)
+set_property(TARGET autoaim
+    PROPERTY NO_SYSTEM_FROM_IMPORTED ON
+)
+
+target_include_directories(autoaim BEFORE PRIVATE
+    "$<TARGET_PROPERTY:Eigen3::Eigen,INTERFACE_INCLUDE_DIRECTORIES>"
+)

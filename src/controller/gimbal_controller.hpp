@@ -5,7 +5,8 @@
 
 #include <vector>
 
-namespace rm_aim {
+namespace rm_aim
+{
 
 struct GimbalCommand {
     double yaw = 0.0;
@@ -17,22 +18,20 @@ struct GimbalCommand {
     bool valid = false;
 };
 
-class GimbalController {
-    public:
-        explicit GimbalController(
-            const GimbalMpcConfig& config = GimbalMpcConfig{}
-        );
+class GimbalController
+{
+public:
+    // 建立双轴 MPC 控制器。
+    explicit GimbalController(const GimbalMpcConfig& config = GimbalMpcConfig{});
 
-        GimbalCommand update(
-            const GimbalState& state,
-            const std::vector<double>& yaw_refs,
-            const std::vector<double>& pitch_refs
-        );
+    // 计算下一步云台指令，任一轴求解失败时指令无效。
+    GimbalCommand update(const GimbalState& state, const std::vector<double>& yaw_refs,
+                         const std::vector<double>& pitch_refs);
 
-    private:
-        GimbalAxisMpc yaw_mpc_;
-        GimbalAxisMpc pitch_mpc_;
+private:
+    GimbalAxisMpc yaw_mpc_;
+    GimbalAxisMpc pitch_mpc_;
 
-        double dt_;
-    };
-}
+    double dt_;
+};
+} // namespace rm_aim

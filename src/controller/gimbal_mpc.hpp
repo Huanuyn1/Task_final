@@ -44,13 +44,16 @@ public:
     using VecN = Eigen::VectorXd;
     using MatN = Eigen::MatrixXd;
 
+    // 根据配置初始化单轴求解器。
     explicit GimbalAxisMpc(const GimbalMpcConfig& config = GimbalMpcConfig{});
+    // 释放这一轴的求解资源。
     ~GimbalAxisMpc();
 
+    // 每个控制器独占求解器，禁止复制。
     GimbalAxisMpc(const GimbalAxisMpc&) = delete;
     GimbalAxisMpc& operator=(const GimbalAxisMpc&) = delete;
 
-    const GimbalMpcConfig& config() const { return config_; }
+    const GimbalMpcConfig& config() const { return config_; }  // 单轴控制参数。
 
     // 设置当前状态（弧度、弧度/秒）。
     void setState(double theta, double omega);
@@ -58,6 +61,7 @@ public:
     // 设置未来 reference：[theta_ref(k=1), ..., theta_ref(k=N)]。
     // 速度参考由角度序列差分得到；序列短于 horizon 时重复最后一个值，长于 horizon 时截断。
     void setReference(const std::vector<double>& thetaRefSequence);
+    // 设置固定目标角，单位为弧度。
     void setReference(double thetaRef);
 
     // 求解 QP，返回是否在 maxIterations 内收敛；alpha0Out 始终写入第一个控制量。
@@ -67,12 +71,12 @@ public:
     bool step(double theta, double omega, const std::vector<double>& thetaRefSequence,
               double& alpha0Out);
 
-    const VecN& optimalControls() const { return optimalControls_; }
-    const std::vector<double>& predictedAngles() const { return predictedAngles_; }
-    double previousControl() const { return previousControl_; }
-    double lastSolveMilliseconds() const { return lastSolveMs_; }
-    int lastIterations() const { return lastIterations_; }
-    bool lastConverged() const { return lastConverged_; }
+    const VecN& optimalControls() const { return optimalControls_; }  // 本轮各步的角加速度。
+    const std::vector<double>& predictedAngles() const { return predictedAngles_; }  // 下一步起的预测角度。
+    double previousControl() const { return previousControl_; }  // 上次收敛时的首步角加速度。
+    double lastSolveMilliseconds() const { return lastSolveMs_; }  // 上次求解用时，单位为毫秒。
+    int lastIterations() const { return lastIterations_; }  // 上次求解的迭代次数。
+    bool lastConverged() const { return lastConverged_; }  // 上次求解是否收敛。
 
 private:
     struct Impl;

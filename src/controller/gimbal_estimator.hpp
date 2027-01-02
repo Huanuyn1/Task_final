@@ -3,7 +3,6 @@
 #include <Eigen/Geometry>
 
 #include <cstdint>
-#include <optional>
 
 namespace rm_aim {
 
@@ -17,11 +16,12 @@ struct GimbalState {
 
 class GimbalStateEstimator {
 public:
-    std::optional<GimbalState> update(
-        const Eigen::Quaterniond& quat,
-        std::uint64_t timestamp_ns
-    );
+    // 成功时写入 state。首帧、重复帧和无效姿态返回 false。
+    bool update(const Eigen::Quaterniond& quat,
+                std::uint64_t timestamp_ns,
+                GimbalState& state);
 
+    // 清空历史，下次更新从首帧开始。
     void reset();
 
 private:

@@ -1,82 +1,56 @@
 #include "gimbal_estimator.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace rm_aim {
 
-std::optional<GimbalState> GimbalStateEstimator::update(
-    const Eigen::Quaterniond& quat,
-    std::uint64_t timestamp_ns)
+// 从四元数提取云台角度，用相邻两帧的角度差估算角速度。
+bool GimbalStateEstimator::update(const Eigen::Quaterniond& quat,
+                                  std::uint64_t timestamp_ns,
+                                  GimbalState& state)
 {
-    if (!quat.coeffs().allFinite() ||
-        quat.squaredNorm() < 1e-12) {
-        return std::nullopt;
+    if (!quat.coeffs().allFinite() || quat.squaredNorm() < 1e-12) {
+        return false;
     }
 
-    const Eigen::Quaterniond q = quat.normalized();
-    const Eigen::Matrix3d R = q.toRotationMatrix();
+    const Eigen::Matrix3d R = quat.normalized().toRotationMatrix();
+    const double yaw = std::atan2(R(1, 0), R(0, 0));
+    const double pitch = std::atan2(-R(2, 0), std::hypot(R(0, 0), R(1, 0)));
 
-    const double yaw = std::atan2(
-        R(1, 0),
-        R(0, 0)
-    );
-
-    const double pitch = std::atan2(
-        -R(2, 0),
-        std::hypot(R(0, 0), R(1, 0))
-    );
-
-
+    // 第一帧只记录姿态，等下一帧才能算角速度。
     if (!initialized_) {
         last_yaw_ = yaw;
         last_pitch_ = pitch;
         last_timestamp_ns_ = timestamp_ns;
-
         initialized_ = true;
-
-        return std::nullopt;
+        return false;
     }
     if (timestamp_ns <= last_timestamp_ns_) {
-        return std::nullopt;
+        return false;
     }
 
-    const double dt =
-        static_cast<double>(
-            timestamp_ns - last_timestamp_ns_
-        ) * 1e-9;
-
-    const double delta_yaw = std::remainder(
-        yaw - last_yaw_,
-        2.0 * std::numbers::pi
-    );
-
-    const double delta_pitch =
-        pitch - last_pitch_;
-
-    GimbalState state;
+    // 跨过 ±π 时取较短的转角。
+    const double two_pi = 6.283185307179586;
+    const double dt = (timestamp_ns - last_timestamp_ns_) * 1e-9;
+    const double delta_yaw = std::remainder(yaw - last_yaw_, two_pi);
 
     state.yaw = last_yaw_ + delta_yaw;
     state.pitch = pitch;
-
     state.yaw_vel = delta_yaw / dt;
-    state.pitch_vel = delta_pitch / dt;
+    state.pitch_vel = (pitch - last_pitch_) / dt;
 
     last_yaw_ = state.yaw;
     last_pitch_ = state.pitch;
     last_timestamp_ns_ = timestamp_ns;
-
-    return state;
+    return true;
 }
 
+// 清除上一帧的姿态和时间戳。
 void GimbalStateEstimator::reset()
 {
     initialized_ = false;
-
     last_yaw_ = 0.0;
     last_pitch_ = 0.0;
-
     last_timestamp_ns_ = 0;
 }
 

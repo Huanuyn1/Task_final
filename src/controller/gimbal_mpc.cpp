@@ -23,6 +23,7 @@ constexpr int kInputDim = 1;  // Δalpha / kAlphaScale
 struct GimbalAxisMpc::Impl {
     TinySolver* solver = nullptr;
 
+    // 释放 TinyMPC 创建的求解器及其工作区。
     ~Impl() {
         if (solver == nullptr) {
             return;
@@ -36,6 +37,7 @@ struct GimbalAxisMpc::Impl {
     }
 };
 
+// 建立单轴运动模型，设置代价权重和运动约束。
 GimbalAxisMpc::GimbalAxisMpc(const GimbalMpcConfig& config)
     : config_(config), impl_(std::make_unique<Impl>()) {
     if (config_.horizon < 1) {
@@ -79,7 +81,8 @@ GimbalAxisMpc::GimbalAxisMpc(const GimbalMpcConfig& config)
 
     tinyMatrix R = tinyMatrix::Zero(kInputDim, kInputDim);
     // TinyMPC 需要可逆的 R；sDeltaAlpha 为 0 时给一个极小正数。
-    R(0, 0) = (config_.sDeltaAlpha > 0.0) ? config_.sDeltaAlpha : 1e-12;
+    R(0, 0) = 1e-12;
+    if (config_.sDeltaAlpha > 0.0) R(0, 0) = config_.sDeltaAlpha;
 
     R *= kAlphaScale * kAlphaScale;
 
@@ -104,8 +107,10 @@ GimbalAxisMpc::GimbalAxisMpc(const GimbalMpcConfig& config)
     }
 
     // 输入上下界：N 个 Δalpha。
-    const double deltaBound =
-        (config_.deltaAlphaMax > 0.0) ? config_.deltaAlphaMax / kAlphaScale : kInfBound;
+    double deltaBound = kInfBound;
+    if (config_.deltaAlphaMax > 0.0) {
+        deltaBound = config_.deltaAlphaMax / kAlphaScale;
+    }
     tinyMatrix uMin = tinyMatrix::Constant(kInputDim, N, -deltaBound);
     tinyMatrix uMax = tinyMatrix::Constant(kInputDim, N, deltaBound);
 
@@ -122,39 +127,41 @@ GimbalAxisMpc::GimbalAxisMpc(const GimbalMpcConfig& config)
     impl_->solver->settings->en_input_bound = 1;
 
     optimalControls_ = VecN::Zero(N);
-    predictedAngles_.assign(static_cast<std::size_t>(N), 0.0);
+    predictedAngles_.assign(N, 0.0);
 }
 
+// 随控制器一起释放内部求解器。
 GimbalAxisMpc::~GimbalAxisMpc() = default;
 
+// 记录当前轴的实测角度和角速度。
 void GimbalAxisMpc::setState(double theta, double omega) {
     currentTheta_ = theta;
     currentOmega_ = omega;
 }
 
+// 将参考角序列补齐或截断到预测步数。
 void GimbalAxisMpc::setReference(const std::vector<double>& thetaRefSequence) {
     const int N = config_.horizon;
-    thetaRef_.assign(static_cast<std::size_t>(N), 0.0);
+    thetaRef_.assign(N, 0.0);
     if (thetaRefSequence.empty()) {
         return;
     }
-    auto refAt = [&](int k) {
-        const std::size_t idx = std::min<std::size_t>(
-            static_cast<std::size_t>(k), thetaRefSequence.size() - 1);
-        return thetaRefSequence[idx];
-    };
+    // 参考序列不足 N 步时，后面重复最后一个角度。
+    const int last = static_cast<int>(thetaRefSequence.size()) - 1;
     for (int k = 0; k < N; ++k) {
-        thetaRef_[static_cast<std::size_t>(k)] = refAt(k);
+        thetaRef_[k] = thetaRefSequence[std::min(k, last)];
     }
 }
 
+// 让所有预测步使用同一个目标角度。
 void GimbalAxisMpc::setReference(double thetaRef) {
-    setReference(std::vector<double>{thetaRef});
+    thetaRef_.assign(config_.horizon, thetaRef);
 }
 
+// 求解本轮轨迹，把第一步的角加速度写入 alpha0Out。
 bool GimbalAxisMpc::solve(double& alpha0Out) {
     using Clock = std::chrono::steady_clock;
-    const auto start = Clock::now();
+    const Clock::time_point start = Clock::now();
 
     const int N = config_.horizon;
     const int tinyHorizon = N + 1;
@@ -169,13 +176,13 @@ bool GimbalAxisMpc::solve(double& alpha0Out) {
     tinyMatrix xRef = tinyMatrix::Zero(kStateDim, tinyHorizon);
     xRef.col(0) = x0;
     for (int k = 0; k < N; ++k) {
-        const double theta = thetaRef_[static_cast<std::size_t>(k)];
+        const double theta = thetaRef_[k];
         double omegaRef = 0.0;
         if (N > 1) {
             if (k < N - 1) {
-                omegaRef = (thetaRef_[static_cast<std::size_t>(k + 1)] - theta) / config_.dt;
+                omegaRef = (thetaRef_[k + 1] - theta) / config_.dt;
             } else {
-                omegaRef = (theta - thetaRef_[static_cast<std::size_t>(k - 1)]) / config_.dt;
+                omegaRef = (theta - thetaRef_[k - 1]) / config_.dt;
             }
         }
         xRef(0, k + 1) = theta;
@@ -187,11 +194,10 @@ bool GimbalAxisMpc::solve(double& alpha0Out) {
     const int status = tiny_solve(solver);
 
     // TinyMPC 的输入是 Δalpha；累计成实际角加速度。
-    VecN deltaAlpha = solver->solution->u.row(0).transpose();
     optimalControls_.resize(N);
     double alpha = previousControl_;
     for (int k = 0; k < N; ++k) {
-        alpha += deltaAlpha[k] * kAlphaScale;
+        alpha += solver->solution->u(0, k) * kAlphaScale;
         optimalControls_[k] = alpha;
     }
 
@@ -201,7 +207,7 @@ bool GimbalAxisMpc::solve(double& alpha0Out) {
     // 预测角度：第 1..N 列的 theta（第 0 列是当前状态）。
     predictedAngles_.resize(N);
     for (int k = 0; k < N; ++k) {
-        predictedAngles_[static_cast<std::size_t>(k)] = solver->solution->x(0, k + 1);
+        predictedAngles_[k] = solver->solution->x(0, k + 1);
     }
 
     lastIterations_ = solver->solution->iter;
@@ -216,6 +222,7 @@ bool GimbalAxisMpc::solve(double& alpha0Out) {
     return lastConverged_;
 }
 
+// 更新当前状态和参考轨迹，完成一次单轴求解。
 bool GimbalAxisMpc::step(double theta, double omega,
                          const std::vector<double>& thetaRefSequence,
                          double& alpha0Out) {
